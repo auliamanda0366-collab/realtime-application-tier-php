@@ -1,103 +1,397 @@
 <?php
+
 class App {
+
     private $controller = null;
     private $method = 'index';
     private $params = [];
 
+    // Daftar routing aplikasi PINJAMBU
+    private $routes = [
+
+        'mahasiswa' => 'MahasiswaController',
+
+        'buku' => 'BukuController',
+
+        'anggota' => 'AnggotaController',
+
+        'peminjaman' => 'PeminjamanController',
+
+        'pengembalian' => 'PengembalianController',
+
+        'riwayattransaksi' => 'RiwayatTransaksiController',
+
+        'riwayat-transaksi' => 'RiwayatTransaksiController',
+
+        'riwayat' => 'RiwayatTransaksiController'
+
+    ];
+
     public function __construct() {
-        if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+
+        $httpMethod = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+        // Menangani request OPTIONS
+        if ($httpMethod === 'OPTIONS') {
+
             http_response_code(200);
+
             exit();
         }
 
+        // Mengambil URL
         $url = $this->parseUrl();
-        
-        // Tentukan controller name
-        $controllerName = isset($url[0]) ? ucfirst(strtolower($url[0])) . 'Controller' : 'MahasiswaController';
-        
-        // Cek apakah class sudah ada (sudah di-load di index.php)
-        if (class_exists($controllerName)) {
-            $this->controller = new $controllerName();
-            unset($url[0]);
-        } else {
-            $this->notFound("Controller tidak ditemukan: $controllerName");
+
+        // Halaman utama API
+        if (empty($url)) {
+
+            $this->jsonResponse([
+
+                'success' => true,
+
+                'message' => 'REST API PINJAMBU',
+
+                'application' => 'Sistem Peminjaman dan Pengembalian Buku',
+
+                'endpoints' => [
+
+                    'GET /peminjaman',
+
+                    'GET /peminjaman/{id}',
+
+                    'POST /peminjaman',
+
+                    'GET /pengembalian',
+
+                    'GET /pengembalian/{id}',
+
+                    'POST /pengembalian',
+
+                    'GET /riwayattransaksi',
+
+                    'GET /riwayattransaksi/{id}'
+
+                ]
+
+            ]);
+
             return;
         }
 
-        $httpMethod = $_SERVER['REQUEST_METHOD'];
-        
+        // =========================================
+        // MENENTUKAN CONTROLLER
+        // =========================================
+
+        $resource = strtolower($url[0]);
+
+        if (!isset($this->routes[$resource])) {
+
+            $this->notFound(
+                'Endpoint tidak ditemukan: ' . $resource
+            );
+
+            return;
+        }
+
+        $controllerName = $this->routes[$resource];
+
+        // Memeriksa apakah controller tersedia
+        if (!class_exists($controllerName)) {
+
+            $this->jsonResponse([
+
+                'success' => false,
+
+                'message' => 'Modul belum tersedia: '
+                    . $resource
+
+            ], 503);
+
+            return;
+        }
+
+        // Memastikan struktur URL valid
+        if (count($url) > 2) {
+
+            $this->notFound(
+                'Format endpoint tidak valid'
+            );
+
+            return;
+        }
+
+        $id = null;
+
+        // Validasi ID jika tersedia
+        if (isset($url[1])) {
+
+            $id = filter_var(
+
+                $url[1],
+
+                FILTER_VALIDATE_INT,
+
+                [
+
+                    'options' => [
+
+                        'min_range' => 1
+
+                    ]
+
+                ]
+
+            );
+
+            if ($id === false) {
+
+                $this->jsonResponse([
+
+                    'success' => false,
+
+                    'message' => 'ID transaksi tidak valid'
+
+                ], 400);
+
+                return;
+            }
+        }
+
+        // =========================================
+        // MENENTUKAN HTTP METHOD
+        // =========================================
+
         switch ($httpMethod) {
+
+            // =====================================
+            // GET
+            // =====================================
+
             case 'GET':
-                if (isset($url[1]) && is_numeric($url[1])) {
+
+                if ($id !== null) {
+
                     $this->method = 'show';
-                    $this->params = [$url[1]];
+
+                    $this->params = [$id];
+
                 } else {
+
                     $this->method = 'index';
+
+                    $this->params = [];
                 }
+
                 break;
+
+            // =====================================
+            // POST
+            // =====================================
 
             case 'POST':
+
+                if ($id !== null) {
+
+                    $this->methodNotAllowed(
+                        'POST tidak membutuhkan ID pada URL'
+                    );
+
+                    return;
+                }
+
                 $this->method = 'create';
+
+                $this->params = [];
+
                 break;
+
+            // =====================================
+            // PUT DAN PATCH
+            // =====================================
 
             case 'PUT':
+
             case 'PATCH':
-                if (isset($url[1]) && is_numeric($url[1])) {
-                    $this->method = 'update';
-                    $this->params = [$url[1]];
-                } else {
-                    $this->methodNotAllowed("ID diperlukan untuk UPDATE");
+
+                if ($id === null) {
+
+                    $this->methodNotAllowed(
+                        'ID diperlukan untuk UPDATE'
+                    );
+
                     return;
                 }
+
+                $this->method = 'update';
+
+                $this->params = [$id];
+
                 break;
+
+            // =====================================
+            // DELETE
+            // =====================================
 
             case 'DELETE':
-                if (isset($url[1]) && is_numeric($url[1])) {
-                    $this->method = 'delete';
-                    $this->params = [$url[1]];
-                } else {
-                    $this->methodNotAllowed("ID diperlukan untuk DELETE");
+
+                if ($id === null) {
+
+                    $this->methodNotAllowed(
+                        'ID diperlukan untuk DELETE'
+                    );
+
                     return;
                 }
+
+                $this->method = 'delete';
+
+                $this->params = [$id];
+
                 break;
 
+            // =====================================
+            // METHOD TIDAK DIDUKUNG
+            // =====================================
+
             default:
-                $this->methodNotAllowed("Method $httpMethod tidak didukung");
+
+                $this->methodNotAllowed(
+
+                    'Method ' . $httpMethod
+                    . ' tidak didukung'
+
+                );
+
                 return;
         }
 
-        if (method_exists($this->controller, $this->method)) {
-            call_user_func_array([$this->controller, $this->method], $this->params);
+        // =========================================
+        // MENJALANKAN CONTROLLER
+        // =========================================
+
+        $this->controller = new $controllerName();
+
+        if (
+            is_callable([
+                $this->controller,
+                $this->method
+            ])
+        ) {
+
+            call_user_func_array(
+
+                [
+
+                    $this->controller,
+
+                    $this->method
+
+                ],
+
+                $this->params
+
+            );
+
         } else {
-            $this->notFound("Method {$this->method} tidak ditemukan di controller");
+
+            $this->methodNotAllowed(
+
+                'Method ' . $this->method
+                . ' tidak tersedia pada controller'
+
+            );
         }
     }
 
-    private function parseUrl() {
-        if (isset($_GET['url'])) {
-            return explode('/', filter_var(
-                rtrim($_GET['url'], '/'), 
-                FILTER_SANITIZE_URL
-            ));
+    // =========================================
+    // MEMBACA URL
+    // =========================================
+
+    private function parseUrl(): array {
+
+        if (
+            !isset($_GET['url'])
+            || !is_string($_GET['url'])
+        ) {
+
+            return [];
         }
-        return [];
+
+        $url = trim($_GET['url'], '/');
+
+        if ($url === '') {
+
+            return [];
+        }
+
+        return explode('/', $url);
     }
 
-    private function notFound($message = "Resource tidak ditemukan") {
-        http_response_code(404);
-        echo json_encode([
-            'success' => false, 
-            'message' => $message
-        ], JSON_PRETTY_PRINT);
+    // =========================================
+    // RESPONSE JSON
+    // =========================================
+
+    private function jsonResponse(
+
+        array $data,
+
+        int $statusCode = 200
+
+    ): void {
+
+        http_response_code($statusCode);
+
+        header(
+            'Content-Type: application/json; charset=UTF-8'
+        );
+
+        echo json_encode(
+
+            $data,
+
+            JSON_UNESCAPED_UNICODE
+            | JSON_PRETTY_PRINT
+
+        );
+
         exit();
     }
 
-    private function methodNotAllowed($message = "Method tidak diizinkan") {
-        http_response_code(405);
-        echo json_encode([
-            'success' => false, 
+    // =========================================
+    // ERROR 404
+    // =========================================
+
+    private function notFound(
+
+        string $message = 'Resource tidak ditemukan'
+
+    ): void {
+
+        $this->jsonResponse([
+
+            'success' => false,
+
             'message' => $message
-        ], JSON_PRETTY_PRINT);
-        exit();
+
+        ], 404);
+    }
+
+    // =========================================
+    // ERROR 405
+    // =========================================
+
+    private function methodNotAllowed(
+
+        string $message = 'Method tidak diizinkan'
+
+    ): void {
+
+        $this->jsonResponse([
+
+            'success' => false,
+
+            'message' => $message
+
+        ], 405);
     }
 }
