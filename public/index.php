@@ -15,14 +15,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 
 // Load semua file core dan config dulu
 try {
-    require_once '../app/config/Config.php';
-    require_once '../app/config/Database.php';
-    require_once '../app/core/Model.php';
-    require_once '../app/core/Controller.php';
-    require_once '../app/models/Mahasiswa.php';
-    require_once '../app/services/MahasiswaService.php';
-    require_once '../app/controllers/MahasiswaController.php';
-    require_once '../app/core/App.php';
+   
+require_once '../app/config/Config.php';
+require_once '../app/config/Database.php';
+require_once '../app/core/Model.php';
+require_once '../app/core/Controller.php';
+
+// Authentication
+require_once '../app/models/User.php';
+require_once '../app/services/AuthService.php';
+require_once '../app/controllers/AuthController.php';
+
+// Dashboard
+require_once '../app/models/Dashboard.php';
+require_once '../app/services/DashboardService.php';
+require_once '../app/controllers/DashboardController.php';
+
+// File bawaan project
+
+require_once '../app/core/App.php';
+
     
     // Start app
     $app = new App();

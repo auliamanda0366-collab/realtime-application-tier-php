@@ -13,7 +13,7 @@ class App {
         $url = $this->parseUrl();
         
         // Tentukan controller name
-        $controllerName = isset($url[0]) ? ucfirst(strtolower($url[0])) . 'Controller' : 'MahasiswaController';
+        $controllerName = isset($url[0]) ? ucfirst(strtolower($url[0])) . 'Controller' : 'AuthController';
         
         // Cek apakah class sudah ada (sudah di-load di index.php)
         if (class_exists($controllerName)) {
