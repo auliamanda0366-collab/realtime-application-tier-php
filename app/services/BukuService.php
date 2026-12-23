@@ -1,96 +1,129 @@
 <?php
 
-class MahasiswaService {
-    private $mahasiswa; // DAO/Repository
+class BukuService {
+    private $buku;
 
-    public function __construct(Mahasiswa $mahasiswa) {
-        $this->mahasiswa = $mahasiswa;
+    public function __construct(Buku $buku) {
+        $this->buku = $buku;
     }
 
-    public function getAll() {
-        $stmt = $this->mahasiswa->getAll();
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    public function getAll(string $q = '', ?int $idKategori = null, int $limit = 100): array {
+        return $this->buku->getAll(trim($q), $idKategori, $limit);
     }
 
     public function getById(int $id) {
-        $this->mahasiswa->id = $id;
-        return $this->mahasiswa->getById();
+        return $this->buku->getById($id);
     }
 
-    public function create(array $input) {
-        $this->validateRequired($input, ['nim', 'nama']);
-        $input = $this->sanitize($input);
-        $this->mahasiswa->nim = $input['nim'];
-        $this->mahasiswa->nama = $input['nama'];
-        $this->mahasiswa->jurusan = $input['jurusan'] ?? null;
-        if ($this->mahasiswa->create()) {
-            $createdData = [
-                'id' => $this->mahasiswa->id,
-                'nim' => $this->mahasiswa->nim,
-                'nama' => $this->mahasiswa->nama,
-                'jurusan' => $this->mahasiswa->jurusan
-            ];
-            $this->notifyRealTime('mahasiswa_updated', ['action' => 'create', 'data' => $createdData]);
-            return $createdData;
+    public function create(array $input): array {
+        $this->validateRequired($input, ['kode_buku', 'judul', 'penulis', 'id_penerbit', 'id_kategori', 'tahun_terbit', 'stok']);
+        $this->assignFields($input, null);
+
+        if ($this->buku->create()) {
+            $created = $this->buku->getById($this->buku->id_buku);
+            $this->notifyRealTime('buku_updated', ['action' => 'create', 'id' => $this->buku->id_buku]);
+            return $created;
         }
-        throw new Exception('Gagal menambahkan mahasiswa');
+        throw new Exception('Gagal menambahkan buku', 500);
     }
 
-    public function update(int $id, array $input) {
-        $this->validateRequired($input, ['nim', 'nama']);
-        $input = $this->sanitize($input);
-        $this->mahasiswa->id = $id;
-        $this->mahasiswa->nim = $input['nim'];
-        $this->mahasiswa->nama = $input['nama'];
-        $this->mahasiswa->jurusan = $input['jurusan'] ?? null;
-        if (!$this->mahasiswa->update()) {
-            throw new Exception('Gagal memperbarui data atau data tidak ditemukan');
+    public function update(int $id, array $input): array {
+        $existing = $this->buku->getById($id);
+        if (!$existing) {
+            throw new Exception('Data buku tidak ditemukan', 404);
         }
-        $this->notifyRealTime('mahasiswa_updated', ['action' => 'update', 'id' => $id]);
+
+        $this->validateRequired($input, ['kode_buku', 'judul', 'penulis', 'id_penerbit', 'id_kategori', 'tahun_terbit', 'stok']);
+        $this->buku->id_buku = $id;
+        $this->assignFields($input, $existing);
+
+        $this->buku->update();
+        $updated = $this->buku->getById($id);
+        $this->notifyRealTime('buku_updated', ['action' => 'update', 'id' => $id]);
+        return $updated;
     }
 
-    public function delete(int $id) {
-        $this->mahasiswa->id = $id;
-        if (!$this->mahasiswa->delete()) {
-            throw new Exception('Gagal menghapus data atau data tidak ditemukan');
+    public function delete(int $id): void {
+        $this->buku->id_buku = $id;
+        if (!$this->buku->delete()) {
+            throw new Exception('Data buku tidak ditemukan', 404);
         }
-        $this->notifyRealTime('mahasiswa_updated', ['action' => 'delete', 'id' => $id]);
+        $this->notifyRealTime('buku_updated', ['action' => 'delete', 'id' => $id]);
+    }
+
+    private function assignFields(array $input, ?array $existing): void {
+        $idPenerbit = filter_var($input['id_penerbit'], FILTER_VALIDATE_INT);
+        $idKategori = filter_var($input['id_kategori'], FILTER_VALIDATE_INT);
+        $tahunTerbit = filter_var($input['tahun_terbit'], FILTER_VALIDATE_INT);
+        $stok = filter_var($input['stok'], FILTER_VALIDATE_INT);
+
+        if ($idPenerbit === false || $idPenerbit <= 0) {
+            throw new Exception('Penerbit tidak valid', 400);
+        }
+        if ($idKategori === false || $idKategori <= 0) {
+            throw new Exception('Kategori tidak valid', 400);
+        }
+        if ($tahunTerbit === false || $tahunTerbit < 1901 || $tahunTerbit > 2155) {
+            throw new Exception('Tahun terbit harus antara 1901 sampai 2155', 400);
+        }
+        if ($stok === false || $stok < 0) {
+            throw new Exception('Stok harus berupa bilangan bulat 0 atau lebih', 400);
+        }
+
+        if (isset($input['stok_tersedia']) && $input['stok_tersedia'] !== '' && $input['stok_tersedia'] !== null) {
+            $stokTersedia = filter_var($input['stok_tersedia'], FILTER_VALIDATE_INT);
+            if ($stokTersedia === false || $stokTersedia < 0 || $stokTersedia > $stok) {
+                throw new Exception('Stok tersedia harus antara 0 sampai jumlah stok', 400);
+            }
+        } elseif ($existing !== null) {
+            $delta = $stok - (int)$existing['stok'];
+            $stokTersedia = max(0, min($stok, (int)$existing['stok_tersedia'] + $delta));
+        } else {
+            $stokTersedia = $stok;
+        }
+
+        $isbn = isset($input['isbn']) ? trim((string)$input['isbn']) : null;
+        $lokasiRak = isset($input['lokasi_rak']) ? trim((string)$input['lokasi_rak']) : null;
+        $deskripsi = isset($input['deskripsi']) ? trim((string)$input['deskripsi']) : null;
+
+        $this->buku->kode_buku = trim((string)$input['kode_buku']);
+        $this->buku->isbn = ($isbn === '') ? null : $isbn;
+        $this->buku->judul = trim((string)$input['judul']);
+        $this->buku->penulis = trim((string)$input['penulis']);
+        $this->buku->id_penerbit = $idPenerbit;
+        $this->buku->id_kategori = $idKategori;
+        $this->buku->tahun_terbit = $tahunTerbit;
+        $this->buku->stok = $stok;
+        $this->buku->stok_tersedia = $stokTersedia;
+        $this->buku->lokasi_rak = ($lokasiRak === '') ? null : $lokasiRak;
+        $this->buku->deskripsi = ($deskripsi === '') ? null : $deskripsi;
     }
 
     private function validateRequired(array $input, array $requiredFields): void {
         $missing = [];
         foreach ($requiredFields as $field) {
-            if (!isset($input[$field]) || empty(trim($input[$field]))) {
+            if (!isset($input[$field]) || trim((string)$input[$field]) === '') {
                 $missing[] = $field;
             }
         }
         if (!empty($missing)) {
-            throw new Exception('Field wajib: ' . implode(', ', $missing));
+            throw new Exception('Field wajib diisi: ' . implode(', ', $missing), 400);
         }
-    }
-
-    private function sanitize($data) {
-        if (is_array($data)) {
-            return array_map([$this, 'sanitize'], $data);
-        }
-        return htmlspecialchars(strip_tags(trim($data)), ENT_QUOTES, 'UTF-8');
     }
 
     private function notifyRealTime(string $event, array $data): void {
         $payload = json_encode(['event' => $event, 'data' => $data]);
-
         $options = [
             'http' => [
-                'method'  => 'POST',
-                'header'  => "Content-Type: application/json\r\n" .
+                'method' => 'POST',
+                'header' => "Content-Type: application/json\r\n" .
                     "Content-Length: " . strlen($payload) . "\r\n",
                 'content' => $payload,
-                'timeout' => 3.0,
-                'ignore_errors' => true, // jangan sampai gagal CRUD karena notify gagal
+                'timeout' => 0.5,
+                'ignore_errors' => true,
             ]
         ];
-
         $context = stream_context_create($options);
-        @file_get_contents('http://localhost:3000/notify', false, $context); // @ untuk ignore
+        @file_get_contents('http://localhost:3000/notify', false, $context);
     }
 }

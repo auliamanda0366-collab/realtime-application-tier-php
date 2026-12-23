@@ -14,6 +14,8 @@ class App {
         'mahasiswa' => 'MahasiswaController',
         'buku' => 'BukuController',
         'anggota' => 'AnggotaController',
+        'kategori' => 'KategoriController',
+        'penerbit' => 'PenerbitController',
         'peminjaman' => 'PeminjamanController',
         'pengembalian' => 'PengembalianController',
         'riwayattransaksi' => 'RiwayatTransaksiController',
@@ -25,6 +27,7 @@ class App {
 
         $httpMethod = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
+        // Menangani preflight request
         if ($httpMethod === 'OPTIONS') {
             http_response_code(200);
             exit();
@@ -36,34 +39,47 @@ class App {
         if (empty($url)) {
             $this->jsonResponse([
                 'success' => true,
-                'message' => 'REST API PINJAMBU',
+                'message' => 'PINJAMBU REST API PHP',
                 'application' => 'Sistem Peminjaman dan Pengembalian Buku',
                 'endpoints' => [
-                    'GET /auth',
-                    'POST /auth',
-                    'GET /dashboard',
+                    'GET /anggota',
+                    'GET /anggota/{id}',
+                    'POST /anggota',
+                    'PUT /anggota/{id}',
+                    'DELETE /anggota/{id}',
+
+                    'GET /buku',
+                    'GET /buku/{id}',
+                    'POST /buku',
+                    'PUT /buku/{id}',
+                    'DELETE /buku/{id}',
+
+                    'GET /kategori',
+                    'GET /penerbit',
+
                     'GET /peminjaman',
-                    'GET /peminjaman/{id}',
-                    'POST /peminjaman',
                     'GET /pengembalian',
-                    'GET /pengembalian/{id}',
-                    'POST /pengembalian',
-                    'GET /riwayattransaksi',
-                    'GET /riwayattransaksi/{id}'
+                    'GET /riwayattransaksi'
                 ]
             ]);
+
             return;
         }
 
+        // Mengambil nama resource dari URL
         $resource = strtolower($url[0]);
 
+        // Memeriksa apakah endpoint terdaftar
         if (!isset($this->routes[$resource])) {
-            $this->notFound('Endpoint tidak ditemukan: ' . $resource);
+            $this->notFound(
+                'Endpoint tidak ditemukan: ' . $resource
+            );
             return;
         }
 
         $controllerName = $this->routes[$resource];
 
+        // Memeriksa ketersediaan controller
         if (!class_exists($controllerName)) {
             $this->jsonResponse([
                 'success' => false,
@@ -72,11 +88,13 @@ class App {
             return;
         }
 
+        // Memeriksa format URL
         if (count($url) > 2) {
             $this->notFound('Format endpoint tidak valid');
             return;
         }
 
+        // Mengambil ID jika tersedia
         $id = null;
 
         if (isset($url[1])) {
@@ -89,15 +107,17 @@ class App {
             if ($id === false) {
                 $this->jsonResponse([
                     'success' => false,
-                    'message' => 'ID transaksi tidak valid'
+                    'message' => 'ID tidak valid'
                 ], 400);
                 return;
             }
         }
 
+        // Menentukan method controller berdasarkan HTTP method
         switch ($httpMethod) {
 
             case 'GET':
+
                 if ($id !== null) {
                     $this->method = 'show';
                     $this->params = [$id];
@@ -105,9 +125,11 @@ class App {
                     $this->method = 'index';
                     $this->params = [];
                 }
+
                 break;
 
             case 'POST':
+
                 if ($id !== null) {
                     $this->methodNotAllowed(
                         'POST tidak membutuhkan ID pada URL'
@@ -117,10 +139,12 @@ class App {
 
                 $this->method = 'create';
                 $this->params = [];
+
                 break;
 
             case 'PUT':
             case 'PATCH':
+
                 if ($id === null) {
                     $this->methodNotAllowed(
                         'ID diperlukan untuk UPDATE'
@@ -130,9 +154,11 @@ class App {
 
                 $this->method = 'update';
                 $this->params = [$id];
+
                 break;
 
             case 'DELETE':
+
                 if ($id === null) {
                     $this->methodNotAllowed(
                         'ID diperlukan untuk DELETE'
@@ -142,23 +168,31 @@ class App {
 
                 $this->method = 'delete';
                 $this->params = [$id];
+
                 break;
 
             default:
+
                 $this->methodNotAllowed(
                     'Method ' . $httpMethod . ' tidak didukung'
                 );
+
                 return;
         }
 
+        // Membuat objek controller
         $this->controller = new $controllerName();
 
+        // Menjalankan method controller
         if (is_callable([$this->controller, $this->method])) {
+
             call_user_func_array(
                 [$this->controller, $this->method],
                 $this->params
             );
+
         } else {
+
             $this->methodNotAllowed(
                 'Method ' . $this->method .
                 ' tidak tersedia pada controller'
@@ -166,6 +200,7 @@ class App {
         }
     }
 
+    // Mengambil URL endpoint
     private function parseUrl(): array {
 
         if (!isset($_GET['url']) || !is_string($_GET['url'])) {
@@ -181,6 +216,7 @@ class App {
         return explode('/', $url);
     }
 
+    // Mengirim response JSON
     private function jsonResponse(
         array $data,
         int $statusCode = 200
@@ -198,6 +234,7 @@ class App {
         exit();
     }
 
+    // Response ketika endpoint tidak ditemukan
     private function notFound(
         string $message = 'Resource tidak ditemukan'
     ): void {
@@ -208,6 +245,7 @@ class App {
         ], 404);
     }
 
+    // Response ketika HTTP method tidak diizinkan
     private function methodNotAllowed(
         string $message = 'Method tidak diizinkan'
     ): void {

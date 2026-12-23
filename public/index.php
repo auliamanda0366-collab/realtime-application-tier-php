@@ -48,7 +48,7 @@ $appPath = dirname(__DIR__) . '/app';
 try {
 
     // =====================================
-    // LOAD CONFIG
+    // LOAD CONFIG DAN DATABASE
     // =====================================
 
     require_once $appPath . '/config/Config.php';
@@ -90,36 +90,20 @@ try {
     );
 
     // =====================================
-    // LOAD SERVICE TRANSAKSI
-    // =====================================
-
-    require_once $appPath . '/services/PeminjamanService.php';
-    require_once $appPath . '/services/PengembalianService.php';
-    require_once $appPath . '/services/RiwayatTransaksiService.php';
-
-    // =====================================
-    // LOAD CONTROLLER TRANSAKSI
-    // =====================================
-
-    require_once $appPath . '/controllers/PeminjamanController.php';
-    require_once $appPath . '/controllers/PengembalianController.php';
-    require_once $appPath . '/controllers/RiwayatTransaksiController.php';
-
-    // =====================================
     // LOAD ROUTING
     // =====================================
 
     require_once $appPath . '/core/App.php';
 
     // =====================================
-    // MENJALANKAN APLIKASI REST API
+    // MENJALANKAN REST API
     // =====================================
 
     $app = new App();
 
 } catch (Throwable $e) {
 
-    // Mencatat kesalahan pada server
+    // Mencatat kesalahan pada log server
     error_log(
         $e->getMessage()
         . ' | File: '
